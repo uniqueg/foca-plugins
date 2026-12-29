@@ -39,7 +39,7 @@ published yet, and **Re-run all jobs** builds and scans a new digest
   Versioning](https://semver.org/) as well, like the shared package version
   of [cloud-components](https://github.com/elixir-cloud-aai/cloud-components).
   Each release is a release train: its extras pin plugin versions exactly,
-  and its `foca` requirement declares the FOCA minor version that the train
+  and its `foca` requirement declares the FOCA minor versions that the train
   was tested with. Its version follows from the changes of the pins since the
   previous train:
     - **major:** a pinned plugin gets a major version bump, or a plugin is
@@ -129,7 +129,15 @@ release lists the commits that changed the package's directory instead
    the check fails without it), as uv refuses workspace members as
    dependencies without one. The built distributions keep the exact pins.
    Then re-lock (`uv lock`) and commit `uv.lock`: CI installs with
-   `uv sync --locked` and fails on an outdated lock file.
+   `uv sync --locked` and fails on an outdated lock file. For a release
+   train, also set `version` in `CITATION.cff` to the meta distribution's
+   new version and `date-released` to the planned release date (refresh it
+   right before merging if the date moves; if it moves after the merge,
+   update it in a pull request of its own and tag that commit instead):
+   Zenodo archives each release with the `CITATION.cff` of its commit, and
+   GitHub's "Cite this repository" shows it. A plugin released on its own, between trains,
+   leaves `CITATION.cff` as it is: the file describes the latest train, and
+   the plugin's own version is cited next to it.
 2. Merge it, then move `main` forward to that commit (a fast-forward, as the
    rulesets allow). It must stay a fast-forward: the release workflow requires
    a successful CI run for a push of the tagged commit to `dev`, and a commit
@@ -145,13 +153,15 @@ release lists the commits that changed the package's directory instead
    for pushes of more tags at once. Each tag gets a run of its own (the
    workflow's concurrency group is per tag), so nothing orders the runs of
    tags pushed together.
-4. When a release train pins new plugin versions, push the plugin tags
-   first, and the meta distribution's tag only once all its pinned plugin
-   versions are on PyPI (their runs are green): a train released before its
-   pins can't be installed. The meta distribution's build job checks this
-   (`python -m scripts.release pins <tag>`) and fails before anything is
-   built if a pinned version isn't on PyPI yet; then **Re-run failed jobs**
-   once the plugins are released.
+4. All tags of a release train, the plugins' and the meta distribution's,
+   go on the commit whose `CITATION.cff` has the train's version and date
+   (step 1). When a release train pins new plugin versions, push the
+   plugin tags first, and the meta distribution's tag only once all its
+   pinned plugin versions are on PyPI (their runs are green): a train
+   released before its pins can't be installed. The meta distribution's
+   build job checks this (`python -m scripts.release pins <tag>`) and fails
+   before anything is built if a pinned version isn't on PyPI yet; then
+   **Re-run failed jobs** once the plugins are released.
 
 The first release of a distribution needs a pending trusted publisher on
 PyPI (owner `elixir-cloud-aai`, repository `foca-plugins`, workflow
@@ -190,7 +200,11 @@ as `docker.io/elixircloud/foca-plugin-tes-data-crypt4gh-decrypt`, and
 `tes.cache.tasks` the image of its hash step
 (`plugins/tes/cache/tasks/image/Dockerfile`), which will be published as
 `docker.io/elixircloud/foca-plugin-tes-cache-tasks-hashstep` with the
-plugin's first release (not released yet). A
+plugin's first release (not released yet), and `tes.metrics.usage` the
+image of its collector (`plugins/tes/metrics/usage/image/Dockerfile`, a
+static Go binary), which will be published as
+`docker.io/elixircloud/foca-plugin-tes-metrics-usage-collector` with the
+plugin's first release, for `linux/amd64` and `linux/arm64`. A
 package's image is released with the package, from its tag, and tagged
 with the package's version only, exactly as on PyPI (e.g., `1.2.0` or
 `1.2.0rc1`; there is no `latest`, as the plugin's settings name the image
@@ -198,11 +212,24 @@ of the installed version, best by digest). The image is built from
 `<package>/image/Dockerfile` with the package's directory as the build
 context; `<package>/image/smoke.sh IMAGE`, if it exists, is its smoke test.
 CI builds, smoke tests and scans it for every pull request and push
-(jobs `smoke` and `smoke-cache`), and uploads the findings that have a fix
+(jobs `smoke`, `smoke-cache` and `smoke-usage`; for the runner's platform
+only), and uploads the findings that have a fix
 to code scanning: check the open alerts before a release, as the release's
 scan fails on the same ones. CI fails on them only if the package is
 affected, so that a finding for one image doesn't block the other
 packages.
+
+Images are built for `linux/amd64` only, unless `IMAGE_PLATFORMS` in
+`scripts/release.py` lists more platforms for the package (as for the
+collector of `tes.metrics.usage`); the release workflow sets up no
+emulation, so such an image must build on the runner's platform for all of
+them (for example, cross-compiled in a build stage with
+`--platform=$BUILDPLATFORM`, with nothing run in the stages of the target
+platforms). The scan and the
+smoke test of the release (job `scan`) run on the runner's platform
+(`linux/amd64`) only; for the collector of `tes.metrics.usage`, CI's job
+`collector` vets the collector for `linux/arm64` too and checks that it
+and its tests build for each platform.
 
 To add an image to a package, add the name of its Docker Hub repository to
 `IMAGES` in `scripts/release.py` (the job `prepare` fails for a package
@@ -216,27 +243,38 @@ Forks publish to the Docker Hub organization of their repository variable
 
 ## New FOCA versions
 
-From 0.5.0 on, the plugins support one FOCA minor version at a time, the
-current one: every plugin, the template `generic.example.noop` (new
-plugins start from it) and the meta distribution require
-`foca>=<minor>.0,<next minor>` (now `foca>=0.24.0,<0.25`), released or
-not, and CI tests that minor's first release and FOCA's `dev` branch.
-Older FOCA versions keep the plugin releases and trains that supported
-them (up to 0.4.0: FOCA 0.19 to 0.23). When FOCA releases a new
-minor version (Dependabot proposes it for `uv.lock`), in one pull request:
+Every plugin, the template `generic.example.noop` (new plugins start from
+it) and the meta distribution require the same range of FOCA minor
+versions, released or not: from the lowest that gateways still need up to
+the newest (now 0.24 and 0.25, `foca>=0.24.0,<0.26`). Only a plugin that
+needs a newer FOCA has a higher lower bound. CI tests the first releases of
+the lowest and the newest minor version, one after the other in the same
+jobs (`ci.yml`, job `test`, entries "FOCA releases"), and FOCA's `dev`
+branch. Older FOCA versions keep the plugin releases and trains that
+supported them (up to 0.4.0: FOCA 0.19 to 0.23).
 
-1. Replace the release in the test matrix (`ci.yml`, job `test`): in the
-   list `foca`, in its `include` entry (`foca-spec`, for example
-   `foca==0.25.0`, without which the job installs no FOCA; the entry keeps
-   `coverage: true`) and in the step "Check FOCA version". Fix what fails.
-2. Raise both bounds of every plugin, of the template and of the meta
-   distribution to the new minor (for example `foca>=0.25.0,<0.26`), and
-   re-lock (`uv lock`).
-3. Release every released plugin (unreleased ones and the template only
-   get the new bounds; dropped FOCA versions are a breaking change: a
-   major bump, the minor one before 1.0.0), then a release train that
-   pins them, versioned as in [Versions](#versions) (dropping FOCA versions
-   counts as major).
+When FOCA releases a new minor version, in one pull request:
+
+1. Set `FOCA_NEWEST` in `ci.yml` to its first release (for example
+   `0.26.0`). Fix what fails.
+2. Raise the upper bound of every plugin, of the template and of the meta
+   distribution (for example `foca>=0.24.0,<0.27`), and re-lock
+   (`uv lock --upgrade-package foca`).
+3. Update the FOCA versions in the READMEs, the docs and the comments
+   (`git grep -nF -e '<0.26' -e 0.25.0`, with the versions until then), and
+   add the new version to the changelogs.
+4. Release every released plugin (unreleased ones and the template only
+   get the new bounds): a patch bump, if nothing else changed. Then
+   release a train that pins them, versioned as in [Versions](#versions)
+   (adding FOCA versions counts as minor).
+
+Minor versions between the lowest and the newest aren't tested, so keep the
+range short: drop the lowest once no gateway needs it any more, or if a
+change of the plugins needs a newer one: set `FOCA_LOWEST` in `ci.yml` to
+the first release of the next minor version (if it equals `FOCA_NEWEST`,
+CI tests that release once) and raise the lower bounds. This is a breaking
+change: a major bump of every released plugin and of the train, the minor
+one before 1.0.0.
 
 ## What the workflow does
 

@@ -30,9 +30,23 @@ docs).
 
 - Link the changelog by absolute URL in the README, so that the link
   works on PyPI (#146, #147).
+- Say in the README, "Data transfers", that `probe_etags` sends its
+  requests to the URLs that the client gave, not to the owner directories
+  of `tes.data.placement` 0.2.0, so the two shouldn't be combined (#161,
+  #165).
+- Name limits of the plugin with others and with several processes:
+  `lineage_locations` must not overlap the prefixes of `tes.data.placement`
+  while its `owner_qualified_urls` is on, and needs a shared plugin store if
+  the gateway has several processes, or overwritten files may be reused; copy
+  tasks count as runs of the tool in energy labels unless `copy_image` is
+  outside the trusted namespaces (#193, #195).
+- Link the design and the Dockerfile by absolute URL in the README, so that
+  the links work on PyPI (#193, #195).
 
 ### Maintenance
 
-- Require FOCA 0.24 (`foca>=0.24.0,<0.25`), tested against FOCA 0.24.0
-  and FOCA's `dev` branch: from release train 0.5.0 on, all plugins
-  support the current FOCA minor version only (#136, #137, #148, #149).
+- Update the base image of the hash step image
+  (`python:3.13-slim-trixie`, new digest) (#190, #191).
+- Require FOCA 0.24 or 0.25 (`foca>=0.24.0,<0.26`), as all plugins do;
+  tested against FOCA 0.24.0, FOCA 0.25.0 and FOCA's `dev` branch (#136,
+  #137, #148, #149, #180, #181).

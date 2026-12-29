@@ -63,7 +63,17 @@ hooks. Update these pinned tools by hand from time to time, as it doesn't:
   bumps only the action `astral-sh/setup-uv`);
 - the build backend (`build-constraint-dependencies` in the root
   `pyproject.toml`);
-- cffconvert (`ci.yml`, job `lint`).
+- cffconvert (`ci.yml`, job `lint`);
+- new minor and major versions of FOCA (see [New FOCA
+  versions](../releasing.md#new-foca-versions); Dependabot bumps only its
+  patch versions);
+- crypt4gh (the `dev` group in the root `pyproject.toml`, and
+  `plugins/tes/data/crypt4gh/image/requirements.in`, which says how to
+  compile the image's `requirements.txt`); versions without wheels for
+  Python 3.15 need the separate limit for it in the `dev` group;
+- the minor version of Go of the collector of `tes.metrics.usage` (the
+  `golang` image of `plugins/tes/metrics/usage/image/Dockerfile`;
+  Dependabot bumps only its patch versions).
 
 twine, the release workflow's other tool, is locked in `uv.lock`
 (dependency group `release`), so Dependabot updates it.
@@ -148,9 +158,10 @@ is published: the plugins (`plugins/`) and the meta distribution (`meta/`).
 The repository is cited with the metadata in
 [`CITATION.cff`](https://github.com/elixir-cloud-aai/foca-plugins/blob/dev/CITATION.cff)
 ([Citation File Format](https://citation-file-format.github.io/)), which
-GitHub ("Cite this repository") uses. It has no version, as each
-distribution has its own. Its authors follow the [citation metadata rule of
-the contributing
+GitHub ("Cite this repository") uses. Its version and release date are
+those of the release train, the meta distribution `foca-plugins` (each
+distribution has its own version; see [Releasing](../releasing.md)). Its
+authors follow the [citation metadata rule of the contributing
 guide](https://github.com/elixir-cloud-aai/.github/blob/main/CONTRIBUTING.md#citation-metadata).
 CI validates the file (`cffconvert --validate`).
 
@@ -195,3 +206,24 @@ following is checked by pre-commit and CI; the rest is checked in reviews.
   [pip-audit](https://github.com/pypa/pip-audit) (known vulnerabilities of
   each plugin's dependencies, in CI), and the package conventions
   (`python -m scripts.checks check`).
+
+### Go guidelines
+
+The collector of `tes.metrics.usage` (`plugins/tes/metrics/usage/collector/`)
+is written in Go, with the standard library only. CI (job `collector`) runs,
+in the `golang` image of the plugin's `image/Dockerfile` (the collector's
+only Go version; CI reads it from the `FROM` line of the build stage):
+
+```bash
+cd plugins/tes/metrics/usage/collector
+gofmt -l .        # prints nothing
+go vet ./...
+go test -race -coverprofile=/tmp/cover.out ./...
+go tool cover -func=/tmp/cover.out   # total at 95% or more
+```
+
+Coverage must stay at 95% or more of the collector's statements, not 100%
+as for Python: a few error paths (of `prctl`, of an interrupted `wait4`, of
+reads after a successful open) can't be produced in a test. The collector
+reports the plugin's version (`version` in `record.go`): bump both
+together (a test of the plugin checks it).

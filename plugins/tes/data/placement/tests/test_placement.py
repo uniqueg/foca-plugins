@@ -44,6 +44,9 @@ from foca_plugins.tes.data.placement.index import UNSAFE_MESSAGE
 
 PLUGIN_ID = "tes.data.placement"
 CONFIG: dict[str, Any] = {
+    # the shared layout keeps the URLs of these tests readable; the per-owner
+    # layout (the default) is tested in `test_owner_dirs.py`
+    "shared_work_dir": True,
     "prefix": "s3://work/",
     "nodes": {
         "fi": {"prefix": "s3://fi-work/"},
@@ -461,8 +464,8 @@ def test_unsafe_logical_inputs_are_rejected(url: str) -> None:
     assert str(info.value).endswith(UNSAFE_MESSAGE)
     assert UNSAFE_MESSAGE == (
         "paths in the logical work dir or at a Node's storage must not have"
-        " dot segments, backslashes, percent-encoding ('%'), '?', '#' or"
-        " whitespace"
+        " dot segments, backslashes, percent-encoding ('%'), '?', '#',"
+        " whitespace or control characters"
     )
 
 
