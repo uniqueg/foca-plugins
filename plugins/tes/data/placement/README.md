@@ -142,7 +142,8 @@ order:
 7. Rejects the task (`422`) if its outputs at Nodes exceed what is left of
    the caller's write budget (`max_writes_per_owner` entries per
    `budget_window`). This step only checks the budget; `response` takes
-   it.
+   it. Later stages of a task (FOCA 0.25) aren't checked, as they record
+   nothing (see [Limits](#limits), "Later stages").
 8. Notes the **outputs at Nodes**, with their Node and their path below the
    Node's prefix as given by the client (without the owner directory),
    which is their logical path.
@@ -401,14 +402,6 @@ for its name). Then:
   found by later tasks through the index, not by the engine's direct
   reads.
 
-**With the job cache:** while `owner_qualified_urls` is on, the
-`lineage_locations` of
-[`tes.cache.tasks`](https://github.com/elixir-cloud-aai/foca-plugins/blob/dev/plugins/tes/cache/tasks/README.md#lineage-locations)
-must not cover, or lie below, a Node's prefix or the logical prefix. The cache
-sees the client's URLs, and takes the two URLs of one object, with and without
-the directory, for two objects: it may return overwritten data as the result of
-an earlier task.
-
 ## Upgrading
 
 ### From 0.1.0
@@ -536,7 +529,8 @@ object may leave its Node).
   enclosing directories, cached per request); paths deeper than 32 levels
   below the prefix are looked up by their 32 nearest levels.
 - **Write budget lockout:** an owner that has used its budget can't
-  submit tasks with outputs at Nodes until its `budget_window` ends.
+  submit tasks with outputs at Nodes until its `budget_window` ends
+  (later stages of its accepted tasks still run).
   Tasks of one owner submitted at the same time can pass the check
   together; those beyond the budget run, but their outputs aren't
   recorded (`budget_exceeded`).
@@ -567,7 +561,18 @@ object may leave its Node).
   a task are mapped into the owner's directory, but not recorded in the
   index, as FOCA has no `response` phase for later stages. Tasks that read
   them by their logical URL go to the `default_node`, or are rejected
-  (`422`) without one. Name all outputs at Nodes in the first stage.
+  (`422`) without one. Name all outputs at Nodes in the first stage. As
+  later stages record nothing, they take nothing from the write budget, and
+  run also if it is used up. An input that one of the task's own outputs
+  replaces (the same logical path, or a directory output around it) is read
+  where the first stage read it: by then, the index names the Node of the
+  output, which a failed first stage may never have written. The plugin keeps
+  the locations of such inputs in the task's state if the output goes to
+  another Node. FOCA limits the states of all plugins to 64 KiB per task: a
+  task with very many long paths can exceed it, and then gets no later stage.
+  If another task of the same owner writes the same logical path at another
+  Node between the stages, the later stage may read that task's file: tasks
+  that overwrite one path at the same time have no guaranteed content.
 - **Fail closed:** keep the step's `on_failure` at `fail` (the default):
   with `skip`, a failed step would forward logical URLs unchanged.
 - **Same identity:** a work dir written by one identity (for example a WES

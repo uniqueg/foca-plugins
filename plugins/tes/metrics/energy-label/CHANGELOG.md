@@ -7,6 +7,15 @@ Features, Security, Fixes, Documentation, Maintenance; empty ones left out),
 each entry with its issue and pull request numbers (see "Releasing" in the
 docs).
 
+## Unreleased
+
+### Documentation
+
+- Say that the hash step and the reruns of `tes.cache.tasks` raise the values
+  and grades of a task (#199, #204).
+- Remove the limit about copy tasks of the job cache `tes.cache.tasks` from
+  the README: the cache no longer makes any (#139, #144).
+
 ## 0.1.0
 
 The first release of the plugin (experimental), the TES variant of

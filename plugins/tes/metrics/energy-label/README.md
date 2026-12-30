@@ -163,15 +163,12 @@ Limits of the classes:
   their tool. Such tasks get no label, also with a tool tag, unless that
   image is in a trusted namespace; if it is, all of them without tool tags
   are in the class of that image.
-- **Copies of the job cache:** on a hit,
-  [`tes.cache.tasks`](https://github.com/elixir-cloud-aai/foca-plugins/blob/dev/plugins/tes/cache/tasks/README.md)
-  replaces a task by a small copy task that keeps its tool tags. If its
-  `copy_image` is in a trusted namespace (`custom.accounting.reports.images` of
-  proTES), copies count as runs of the tool: they get its labels, and as peers
-  they make real runs look worse. Use a `copy_image` outside the trusted
-  namespaces: copies then get no label and are no peers.
 - **Inputs:** tasks of one tool may need very different resources for
   different inputs, which the grades don't know.
+- **Time added by plugins:** the values cover a task's whole run time at the
+  backend. The hash step of the job cache `tes.cache.tasks`, and a task that
+  its safety rule ran twice, raise them, and so the grades
+  ([its limits](https://github.com/elixir-cloud-aai/foca-plugins/blob/dev/plugins/tes/cache/tasks/README.md#limits)).
 
 ### Who counts as an owner
 
